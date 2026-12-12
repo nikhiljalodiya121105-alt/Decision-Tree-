@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Placement Predictor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef1f6;
+    --panel: #ffffff;
+    --ink: #14213d;
+    --muted: #5d6b86;
+    --line: #d9dfeb;
+    --accent: #2f5bea;
+    --accent-ink: #ffffff;
+    --good: #0f9d7a;
+    --good-bg: #e3f6f0;
+    --bad: #c8414b;
+    --bad-bg: #fbe9ea;
+    --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+    --body: "DM Sans", "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1626;
+      --panel: #172139;
+      --ink: #e8edf8;
+      --muted: #97a4c0;
+      --line: #2a3756;
+      --accent: #7c9bff;
+      --accent-ink: #0f1626;
+      --good: #43d3ab;
+      --good-bg: #123a34;
+      --bad: #ff8088;
+      --bad-bg: #3c1d26;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { height: 100%; }
+  body {
+    margin: 0; min-height: 100%;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--body); font-size: 16px; line-height: 1.5;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 64px; }
+
+  header { margin-bottom: 32px; max-width: 640px; }
+  h1 {
+    font-family: var(--display); font-weight: 800;
+    font-size: clamp(2rem, 5vw, 3.1rem); line-height: 1.05; letter-spacing: -0.02em;
+    margin: 0 0 12px;
+  }
+  header p { margin: 0; color: var(--muted); font-size: 1.05rem; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+  form, .result {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
+  }
+  form { padding: 28px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 28px; min-width: 0; }
+  legend {
+    font-family: var(--display); font-weight: 700; font-size: 1.15rem;
+    padding: 0; margin-bottom: 4px;
+  }
+  .hint { color: var(--muted); font-size: .9rem; margin: 0 0 16px; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 20px; }
+  @media (max-width: 560px) { .grid2 { grid-template-columns: 1fr; } }
+
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field > label, .field > .lbl { font-weight: 600; font-size: .92rem; }
+
+  .slider-row { display: grid; grid-template-columns: 1fr 76px; gap: 12px; align-items: center; }
+  input[type=number], input[type=text] {
+    width: 100%; padding: 9px 10px; font: inherit; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+  }
+  input[type=range] { width: 100%; accent-color: var(--accent); height: 28px; margin: 0; }
+
+  .seg { display: inline-flex; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 3px; gap: 3px; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg label {
+    padding: 7px 16px; border-radius: 9px; cursor: pointer; font-weight: 500; font-size: .95rem;
+    color: var(--muted); user-select: none;
+  }
+  .seg input:checked + label { background: var(--accent); color: var(--accent-ink); }
+  .seg input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  button {
+    font: inherit; font-weight: 600; border-radius: 12px; cursor: pointer; padding: 12px 22px;
+    border: 1px solid transparent;
+  }
+  .primary { background: var(--accent); color: var(--accent-ink); }
+  .primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .primary:disabled { opacity: .6; cursor: progress; }
+  .ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  .ghost:hover { background: var(--bg); }
+
+  details { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+  summary { cursor: pointer; font-weight: 600; font-size: .92rem; color: var(--muted); }
+  details .field { margin-top: 12px; }
+
+  /* Result panel */
+  .result { position: sticky; top: 24px; padding: 28px; min-height: 320px; display: flex; flex-direction: column; justify-content: center; }
+  @media (max-width: 860px) { .result { position: static; min-height: 0; } }
+  .result h2 { font-family: var(--display); font-size: 1.15rem; margin: 0 0 6px; }
+  .result .empty { color: var(--muted); margin: 0; }
+  .verdict {
+    font-family: var(--display); font-weight: 800; letter-spacing: -0.02em;
+    font-size: clamp(2.2rem, 5vw, 3rem); line-height: 1; margin: 14px 0 12px;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+    font-weight: 600; font-size: .9rem;
+  }
+  .badge svg { width: 18px; height: 18px; }
+  .ok .badge { background: var(--good-bg); color: var(--good); }
+  .ok .verdict { color: var(--good); }
+  .no .badge { background: var(--bad-bg); color: var(--bad); }
+  .no .verdict { color: var(--bad); }
+  .result .note { color: var(--muted); font-size: .92rem; margin: 0; }
+  .pop { animation: pop .35s ease-out; }
+  @keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  .summary-list { margin: 18px 0 0; padding: 16px 0 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: .9rem; }
+  .summary-list dt { color: var(--muted); }
+  .summary-list dd { margin: 0; font-weight: 600; text-align: right; }
+
+  .error { background: var(--bad-bg); color: var(--bad); border-radius: 12px; padding: 12px 14px; font-size: .92rem; margin-top: 12px; }
+  .error code { background: rgba(0,0,0,.08); padding: 1px 5px; border-radius: 5px; }
+
+  .spinner { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block; vertical-align: -3px; margin-right: 8px; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pop, .spinner { animation: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Will this student get placed?</h1>
+    <p>Enter the student's academic profile and habits. The model returns a placement prediction in a moment.</p>
+  </header>
+
+  <div class="layout">
+    <form id="form" novalidate>
+      <fieldset>
+        <legend>Profile</legend>
+        <p class="hint">Basic details about the student.</p>
+        <div class="grid2">
+          <div class="field">
+            <span class="lbl" id="g-lbl">Gender</span>
+            <div class="seg" role="radiogroup" aria-labelledby="g-lbl">
+              <input type="radio" name="gender" id="g-m" value="male" checked><label for="g-m">Male</label>
+              <input type="radio" name="gender" id="g-f" value="female"><label for="g-f">Female</label>
+            </div>
+          </div>
+          <div class="field">
+            <span class="lbl" id="e-lbl">Extracurricular activities</span>
+            <div class="seg" role="radiogroup" aria-labelledby="e-lbl">
+              <input type="radio" name="extracurricular" id="e-y" value="yes" checked><label for="e-y">Yes</label>
+              <input type="radio" name="extracurricular" id="e-n" value="no"><label for="e-n">No</label>
+            </div>
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label for="branch">Branch</label>
+            <input type="text" id="branch" name="branch" list="branches" placeholder="e.g. CSE" autocomplete="off" required>
+            <datalist id="branches">
+              <option value="CSE"><option value="IT"><option value="ECE"><option value="EEE"><option value="MECH"><option value="CIVIL">
+            </datalist>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Academics</legend>
+        <p class="hint">Scores and coursework, out of 100.</p>
+        <div class="grid2" id="academics"></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Daily habits</legend>
+        <p class="hint">Average hours per day.</p>
+        <div class="grid2" id="habits"></div>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="primary" id="submit">Predict placement</button>
+        <button type="button" class="ghost" id="reset">Reset</button>
+      </div>
+      <div id="error" role="alert"></div>
+
+      <details>
+        <summary>API settings</summary>
+        <div class="field">
+          <label for="api">API address</label>
+          <input type="text" id="api" value="http://127.0.0.1:8000">
+        </div>
+      </details>
+    </form>
+
+    <aside class="result" aria-live="polite" id="result">
+      <h2>Prediction</h2>
+      <p class="empty">Fill in the form and select <strong>Predict placement</strong> to see the result here.</p>
+    </aside>
+  </div>
+</div>
+
+<script>
+  // Slider definitions: key must match the FastAPI field name.
+  const SLIDERS = {
+    academics: [
+      { key: "previous_score",        label: "Previous score",        min: 0, max: 100, step: 0.5, val: 70 },
+      { key: "exam_score",            label: "Exam score",            min: 0, max: 100, step: 0.5, val: 70 },
+      { key: "attendance",            label: "Attendance (%)",        min: 0, max: 100, step: 1,   val: 80 },
+      { key: "assignments_completed", label: "Assignments completed", min: 0, max: 100, step: 1,   val: 80 },
+    ],
+    habits: [
+      { key: "study_hours",    label: "Study hours",    min: 0, max: 16, step: 0.5, val: 4 },
+      { key: "sleep_hours",    label: "Sleep hours",    min: 0, max: 16, step: 0.5, val: 7 },
+      { key: "internet_usage", label: "Internet usage", min: 0, max: 16, step: 0.5, val: 3 },
+    ],
+  };
+
+  const form = document.getElementById("form");
+  const resultEl = document.getElementById("result");
+  const errorEl = document.getElementById("error");
+  const submitBtn = document.getElementById("submit");
+
+  function buildSliders() {
+    for (const [group, items] of Object.entries(SLIDERS)) {
+      const host = document.getElementById(group);
+      host.innerHTML = "";
+      for (const s of items) {
+        const wrap = document.createElement("div");
+        wrap.className = "field";
+        wrap.innerHTML = `
+          <label for="${s.key}-n">${s.label}</label>
+          <div class="slider-row">
+            <input type="range" id="${s.key}-r" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.val}" aria-label="${s.label} slider">
+            <input type="number" id="${s.key}-n" name="${s.key}" min="${s.min}" max="${s.max}" step="${s.step}" value="${s.val}" required>
+          </div>`;
+        host.appendChild(wrap);
+        const r = wrap.querySelector("[type=range]");
+        const n = wrap.querySelector("[type=number]");
+        r.addEventListener("input", () => (n.value = r.value));
+        n.addEventListener("input", () => { if (n.value !== "") r.value = n.value; });
+      }
+    }
+  }
+  buildSliders();
+
+  function showEmpty() {
+    resultEl.innerHTML = `<h2>Prediction</h2>
+      <p class="empty">Fill in the form and select <strong>Predict placement</strong> to see the result here.</p>`;
+  }
+
+  function showError(html) { errorEl.innerHTML = html ? `<div class="error">${html}</div>` : ""; }
+
+  function readPayload() {
+    const fd = new FormData(form);
+    const num = k => parseFloat(fd.get(k));
+    const payload = {
+      gender: fd.get("gender"),
+      study_hours: num("study_hours"),
+      attendance: num("attendance"),
+      sleep_hours: num("sleep_hours"),
+      internet_usage: num("internet_usage"),
+      assignments_completed: num("assignments_completed"),
+      previous_score: num("previous_score"),
+      extracurricular: fd.get("extracurricular"),
+      exam_score: num("exam_score"),
+      branch: (fd.get("branch") || "").trim(),
+    };
+    const missing = Object.entries(payload).filter(([, v]) => v === "" || (typeof v === "number" && Number.isNaN(v)));
+    return { payload, missing: missing.map(([k]) => k) };
+  }
+
+  function renderResult(placed, p) {
+    const icon = placed
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+    resultEl.innerHTML = `
+      <div class="${placed ? "ok" : "no"} pop">
+        <h2>Prediction</h2>
+        <span class="badge">${icon}${placed ? "Likely to be placed" : "Unlikely to be placed"}</span>
+        <div class="verdict">${placed ? "Placed" : "Not Placed"}</div>
+        <p class="note">This is a model estimate based on the values you entered, not a guarantee.</p>
+        <dl class="summary-list">
+          <dt>Branch</dt><dd>${escapeHtml(p.branch.toUpperCase())}</dd>
+          <dt>Previous score</dt><dd>${p.previous_score}</dd>
+          <dt>Exam score</dt><dd>${p.exam_score}</dd>
+          <dt>Attendance</dt><dd>${p.attendance}%</dd>
+          <dt>Study hours</dt><dd>${p.study_hours} h</dd>
+        </dl>
+      </div>`;
+  }
+
+  function escapeHtml(s) {
+    return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    showError("");
+    const { payload, missing } = readPayload();
+    if (missing.length) {
+      showError(`Please fill in: ${missing.map(m => m.replace(/_/g, " ")).join(", ")}.`);
+      return;
+    }
+
+    const base = document.getElementById("api").value.trim().replace(/\/+$/, "");
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="spinner"></span>Predicting…';
+
+    try {
+      const res = await fetch(`${base}/predict`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        let detail = "";
+        try { detail = JSON.stringify((await res.json()).detail ?? ""); } catch {}
+        throw new Error(`The server returned ${res.status}. ${detail}`);
+      }
+      const data = await res.json();
+      renderResult(data.prediction === "Placed", payload);
+    } catch (err) {
+      const isNetwork = err instanceof TypeError;
+      showError(isNetwork
+        ? `Couldn't reach the API at <code>${escapeHtml(base)}</code>. Check that the server is running and that CORS is enabled for this page.`
+        : escapeHtml(err.message));
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Predict placement";
+    }
+  });
+
+  document.getElementById("reset").addEventListener("click", () => {
+    form.reset();
+    buildSliders();
+    showError("");
+    showEmpty();
+  });
+</script>
+</body>
+</html>
